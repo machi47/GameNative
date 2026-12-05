@@ -729,7 +729,15 @@ object PowerManager {
             }.coerceAtLeast(0)
 
             val maxGpuPowerLevel = gpuDisplayInfo?.maxAvailablePowerLevel ?: 0
-            val profiles = PowerProfiles.getDefaultProfiles(availableGovernors, availableFrequencies, maxGpuPowerLevel)
+            val governorlessLevels = driver.isDriverSupported() &&
+                !driver.isGovernorSupported() &&
+                driver.getDisplayUnit() == PerformanceDriver.DisplayUnit.INTEGER
+            val profiles = PowerProfiles.getDefaultProfiles(
+                availableGovernors,
+                availableFrequencies,
+                maxGpuPowerLevel,
+                governorlessLevels = governorlessLevels,
+            )
 
             val currentGovernor = CpuGovernor.fromString(cpuInfo.currentGovernor)
 
@@ -1989,7 +1997,7 @@ object PowerManager {
         if (currentProfile.enablePowerControl) {
             try {
                 val success = update {
-                    governor(currentProfile.governor.governorName)
+                    if (isGovernorSupported()) governor(currentProfile.governor.governorName)
                     minCpuValue(currentProfile.minCpuFreq)
                     maxCpuValue(currentProfile.maxCpuFreq)
                     if (isGpuSupported()) {

@@ -55,9 +55,19 @@ object PowerProfiles {
     fun getDefaultProfiles(
         availableGovernors: List<String>,
         availableFrequencies: List<Long>,
-        maxGpuPowerLevel: Int = 0
+        maxGpuPowerLevel: Int = 0,
+        governorlessLevels: Boolean = false,
+        driverDefaultProfile: PowerProfile? = null,
     ): List<PowerProfile> {
         if (availableFrequencies.isEmpty()) return emptyList()
+
+        val defaultProfile = (driverDefaultProfile ?: PowerManager.getDriverDefaultProfile()).copy(
+            enableAutoTuning = false,
+            enablePerClusterTuning = false,
+        )
+        if (governorlessLevels) {
+            return levelBasedProfiles(availableFrequencies, maxGpuPowerLevel, defaultProfile)
+        }
 
         val minFreq = availableFrequencies.first()  // Odin 3: 384 MHz, RP6: 307 MHz
         val maxFreq = availableFrequencies.last()   // Odin 3: 3532 MHz, RP6: 2016 MHz
@@ -91,12 +101,6 @@ object PowerProfiles {
         } else {
             maxGpuPowerLevel
         }
-
-        // Use Driver default profile and fill default values, for default profiles, automatic updates are disabled
-        val defaultProfile = PowerManager.getDriverDefaultProfile().copy(
-            enableAutoTuning = false,
-            enablePerClusterTuning = false,
-        )
 
         return buildList {
             // Power Save - lowest frequency range with powersave governor
@@ -187,5 +191,49 @@ object PowerProfiles {
                 ))
             }
         }
+    }
+
+    /**
+     * A driver with abstract ordered levels (e.g. Samsung) does not expose a Linux
+     * CPU governor. Keep the serialized governor field as a compatibility value;
+     * it is never applied on these drivers. Balanced leaves the full range open,
+     * and Performance requests a moderate floor rather than pinning maximum clocks.
+     * These are policy starting points, not calibrated hardware frequencies.
+     */
+    private fun levelBasedProfiles(
+        availableLevels: List<Long>,
+        maxGpuPowerLevel: Int,
+        defaultProfile: PowerProfile,
+    ): List<PowerProfile> {
+        val levels = availableLevels.distinct().sorted()
+        if (levels.size < 2) return emptyList()
+        val minCpu = levels.first()
+        val midCpu = levels[(levels.size - 1) / 2]
+        val maxCpu = levels.last()
+        val maxGpu = maxGpuPowerLevel.coerceAtLeast(0)
+        val midGpu = maxGpu / 2
+        return listOf(
+            defaultProfile.copy(
+                name = PerformancePreset.POWER_SAVE.displayName,
+                minCpuFreq = minCpu,
+                maxCpuFreq = midCpu,
+                minGpuPowerLevel = 0,
+                maxGpuPowerLevel = midGpu,
+            ),
+            defaultProfile.copy(
+                name = PerformancePreset.BALANCED.displayName,
+                minCpuFreq = minCpu,
+                maxCpuFreq = maxCpu,
+                minGpuPowerLevel = 0,
+                maxGpuPowerLevel = maxGpu,
+            ),
+            defaultProfile.copy(
+                name = PerformancePreset.PERFORMANCE.displayName,
+                minCpuFreq = midCpu,
+                maxCpuFreq = maxCpu,
+                minGpuPowerLevel = midGpu,
+                maxGpuPowerLevel = maxGpu,
+            ),
+        )
     }
 }

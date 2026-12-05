@@ -131,7 +131,7 @@ fun PowerControlQuickMenuTab(
 
                 val success = PowerManager.update {
                     name(updatedProfile.name)
-                    governor(updatedProfile.governor.governorName)
+                    if (PowerManager.isGovernorSupported()) governor(updatedProfile.governor.governorName)
                     minCpuValue(updatedProfile.minCpuFreq)
                     maxCpuValue(updatedProfile.maxCpuFreq)
                     if (PowerManager.isGpuSupported()) {
