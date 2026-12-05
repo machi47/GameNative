@@ -19,10 +19,10 @@ for cmd in java keytool unzip sha256sum; do command -v "$cmd" >/dev/null; done
 apksigner="$sdk/build-tools/34.0.0/apksigner"
 [[ -x "$apksigner" ]] || { echo "Install build-tools;34.0.0 first" >&2; exit 1; }
 git submodule update --init --recursive iq80-leveldb/upstream snappy-java/upstream
-./gradlew --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx3g \
+./gradlew --no-daemon --console=plain --stacktrace -Pkotlin.daemon.jvmargs=-Xmx3g \
   :app:testModernDebugUnitTest --tests 'app.gamenative.powercontrol.PowerProfilesCapabilityTest' \
   2>&1 | tee "$out/targeted-tests.log"
-./gradlew --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx3g :app:bundleModernDebug \
+./gradlew --no-daemon --console=plain --stacktrace -Pkotlin.daemon.jvmargs=-Xmx3g :app:bundleModernDebug \
   2>&1 | tee "$out/build.log"
 bundle="app/build/outputs/bundle/modernDebug/app-modern-debug.aab"
 [[ -s "$bundle" ]]

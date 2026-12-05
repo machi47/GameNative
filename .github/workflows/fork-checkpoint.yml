@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: fork-checkpoint-${{ github.ref }}
-  cancel-in-progress: true
+  group: fork-checkpoint-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   modern:
@@ -32,6 +32,14 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/wrapper-validation@v4
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name != 'push' }}
+      - name: Check Maven Central Hilt implementation availability
+        shell: bash
+        run: |
+          url="https://repo.maven.apache.org/maven2/com/google/dagger/hilt-android-gradle-plugin/2.55/hilt-android-gradle-plugin-2.55.pom"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --connect-timeout 10 --max-time 45 "$url" -o "$RUNNER_TEMP/hilt-2.55.pom"
+          grep -F '<artifactId>hilt-android-gradle-plugin</artifactId>' "$RUNNER_TEMP/hilt-2.55.pom"
       - name: Install pinned Android build tools
         shell: bash
         run: |
