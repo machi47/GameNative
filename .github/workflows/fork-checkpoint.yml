@@ -1,0 +1,54 @@
+name: Fork Android checkpoint
+on:
+  push:
+    branches: ['fork/development']
+  pull_request:
+    branches: ['fork/development']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-checkpoint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  modern:
+    if: github.repository_owner == 'machi47'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Reclaim runner storage
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/wrapper-validation@v4
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install pinned Android build tools
+        shell: bash
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --install "platforms;android-36" "build-tools;34.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
+      - name: Run regression tests and build universal debug APK
+        run: bash tools/fork-checkpoint.sh
+      - name: Upload reports and APK verification (no restricted binaries)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fork-checkpoint-${{ github.sha }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            fork-build/*.log
+            fork-build/*.txt
+            app/build/test-results/testModernDebugUnitTest/*.xml
+            app/build/reports/tests/testModernDebugUnitTest/**
