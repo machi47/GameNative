@@ -10,6 +10,11 @@ if [[ -z "$sdk" || ! -d "$sdk" ]]; then
     echo "Android SDK is required" >&2
     exit 1
 fi
+# The upstream Secrets Gradle Plugin requires local.properties to exist.
+# Do not overwrite local developer credentials, or inject any upstream secrets.
+if [[ ! -f local.properties ]]; then
+    printf 'sdk.dir=%s\nPOSTHOG_API_KEY=\nPOSTHOG_HOST=\nSTEAMGRIDDB_API_KEY=\nCLOUD_PROJECT_NUMBER=\n' "$sdk" > local.properties
+fi
 for cmd in java keytool unzip sha256sum; do command -v "$cmd" >/dev/null; done
 apksigner="$sdk/build-tools/34.0.0/apksigner"
 [[ -x "$apksigner" ]] || { echo "Install build-tools;34.0.0 first" >&2; exit 1; }
