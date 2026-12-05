@@ -30,3 +30,17 @@ Android build-tools 34.0.0, Gradle wrapper and access to upstream dependencies):
 ```bash
 bash tools/fork-checkpoint.sh
 ```
+
+## Compiler memory correction
+
+Runs 47546465667 (attempt 2) and 47551457616 both reached
+`:app:compileModernDebugKotlin`, then failed with
+`java.lang.OutOfMemoryError: GC overhead limit exceeded`. Our original
+script incorrectly overrode the upstream 4 GiB Kotlin heap with 3 GiB.
+
+The runner now has 8 GiB Kotlin heap, 4 GiB Gradle heap, two Gradle workers,
+disabled project parallelism, and an additional 8 GiB of swap. The script
+keeps the daemon between targeted tests and bundling, stops it before
+bundletool, logs resource availability, and does not silently fall back
+to another compiler execution mode. These settings are an initial
+resource budget, not a claim of a verified successful build.

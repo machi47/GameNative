@@ -23,6 +23,18 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
           df -h /
+      - name: Provision compiler memory headroom
+        shell: bash
+        run: |
+          set -euo pipefail
+          free -h
+          sudo fallocate -l 8G /mnt/fork-build.swap
+          sudo chmod 600 /mnt/fork-build.swap
+          sudo mkswap /mnt/fork-build.swap
+          sudo swapon /mnt/fork-build.swap
+          free -h
+          swapon --show
+          df -h /
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -47,6 +59,10 @@ jobs:
           sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
           "$sdkmanager" --install "platforms;android-36" "build-tools;34.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
       - name: Run regression tests and build universal debug APK
+        env:
+          FORK_KOTLIN_HEAP: 8g
+          FORK_GRADLE_HEAP: 4g
+          FORK_GRADLE_WORKERS: '2'
         run: bash tools/fork-checkpoint.sh
       - name: Upload reports and APK verification (no restricted binaries)
         if: always()

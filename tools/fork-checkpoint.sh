@@ -19,11 +19,31 @@ for cmd in java keytool unzip sha256sum; do command -v "$cmd" >/dev/null; done
 apksigner="$sdk/build-tools/34.0.0/apksigner"
 [[ -x "$apksigner" ]] || { echo "Install build-tools;34.0.0 first" >&2; exit 1; }
 git submodule update --init --recursive iq80-leveldb/upstream snappy-java/upstream
-./gradlew --no-daemon --console=plain --stacktrace -Pkotlin.daemon.jvmargs=-Xmx3g \
-  :app:testModernDebugUnitTest --tests 'app.gamenative.powercontrol.PowerProfilesCapabilityTest' \
+# CI compiles a very large Kotlin/Compose module. Do not reduce the compiler
+# heap below the project requirement. Bound the other JVM and worker pools.
+kotlin_heap="${FORK_KOTLIN_HEAP:-8g}"
+gradle_heap="${FORK_GRADLE_HEAP:-4g}"
+workers="${FORK_GRADLE_WORKERS:-2}"
+{
+    echo "Kotlin heap: $kotlin_heap; Gradle heap: $gradle_heap; workers: $workers"
+    free -h
+    df -h .
+    if [[ -r /sys/fs/cgroup/memory.max ]]; then cat /sys/fs/cgroup/memory.max; fi
+} | tee "$out/runner-resources.txt"
+gradle_args=(
+    --daemon --console=plain --stacktrace --no-parallel "--max-workers=$workers"
+    "-Dorg.gradle.jvmargs=-Xmx$gradle_heap -Dfile.encoding=UTF-8"
+    "-Pkotlin.daemon.jvmargs=-Xmx$kotlin_heap"
+    -Pkotlin.daemon.useFallbackStrategy=false
+)
+trap './gradlew --stop >/dev/null 2>&1 || true' EXIT
+./gradlew "${gradle_args[@]}" :app:testModernDebugUnitTest \
+  --tests 'app.gamenative.powercontrol.PowerProfilesCapabilityTest' \
   2>&1 | tee "$out/targeted-tests.log"
-./gradlew --no-daemon --console=plain --stacktrace -Pkotlin.daemon.jvmargs=-Xmx3g :app:bundleModernDebug \
+./gradlew "${gradle_args[@]}" :app:bundleModernDebug \
   2>&1 | tee "$out/build.log"
+# Release compiler and Gradle memory before bundletool constructs the universal APK.
+./gradlew --stop
 bundle="app/build/outputs/bundle/modernDebug/app-modern-debug.aab"
 [[ -s "$bundle" ]]
 debug_keystore="$HOME/.android/debug.keystore"
